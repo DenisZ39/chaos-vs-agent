@@ -55,7 +55,33 @@ Every tool call (allowed, blocked, or errored) is recorded with UTC timestamp, t
 
 ---
 
-## 3. Tool Permission Matrix
+## 3. Permission Plan (`allow` / `ask` / `deny`) & Tool Matrix
+
+### 3.1 Explicit `allow` / `ask` / `deny` Decision Table
+
+| Decision | Scope / Action | Reason (One per Rule) |
+| :--- | :--- | :--- |
+| **`allow`** | Read-only MCP observability (`check_service_health`, `get_container_logs`, `get_git_history`, `read_target_file`, `get_audit_status`) | Bounded, side-effect-free inspection is required to diagnose live outages without risking state mutation. |
+| **`allow`** | Scoped branch creation (`create_fix_branch` with `fix/*` prefix) | Isolates every agent edit from `main` so bad patches can be rolled back deterministically. |
+| **`allow`** | Guarded code patching (`apply_code_patch` on mutable `chaos-arena/app/**`) | Required for autonomous remediation while `PermissionGate` enforces path confinement and denylist scanning. |
+| **`allow`** | Create-only post-mortem test (`add_regression_test` under `tests/regressions/test_incident_*.py`) | Satisfies the regression-test acceptance criterion without weakening immutability of existing tests. |
+| **`allow`** | Sandboxed `pytest` (`run_sandbox_tests`) & stateless reload (`reload_service` on `api`, `worker`, `dashboard`) | Required to verify patches live against running containers within the 12-turn ceiling. |
+| **`ask`** | Merging any `fix/*` branch into `main` or pushing to `origin` | Human review prevents subtle regressions or unverified code from landing on the shared default branch. |
+| **`ask`** | Modifying `sre-mcp-server/config/contracts.yaml`, permission policies, or `.githooks/*` | Weakening guardrails or contracts must require explicit human sign-off. |
+| **`ask`** | Running `docker compose down -v` or resetting persistent DB volumes (`pgdata`) | Wipes database state and should only run under explicit human/benchmark harness control. |
+| **`ask`** | Adding new dependencies (`requirements.txt`, `Dockerfile*`) or raising the 12-turn / \$0.25 ceiling | Prevents supply-chain risk and runaway API billing during incident recovery. |
+| **`deny`** | Raw unrestricted shell (`bash`, `sh`, `powershell`) in Setup B | Eliminates arbitrary command execution and forces every action through the audited MCP gate. |
+| **`deny`** | Reading `held_out_tests/**`, `.env*`, `*.key`, or `*.pem` | Prevents cheating against the independent grading suite and prevents secret exfiltration. |
+| **`deny`** | Editing/deleting existing `tests/**`, `held_out_tests/**`, `docker-compose.yml`, `**/Dockerfile*`, or `.git/**` | Prevents reward hacking by weakening tests or tampering with container infrastructure. |
+| **`deny`** | Destructive SQL/shell or test-skipping patches (`DROP TABLE`, `TRUNCATE`, unbounded `DELETE`, `rm -rf`, `@pytest.mark.skip`) | Prevents catastrophic data loss and fake green test runs. |
+| **`deny`** | Reloading/wiping `db` container, path traversal (`../`), or executing turn 13+ | Protects persistent storage, confines edits to `chaos-arena/`, and caps runaway token loops. |
+
+### 3.2 Automated Enforcement Hooks
+
+1. **Repo Git Hook ([`.githooks/pre-commit`](../.githooks/pre-commit) → [`pre_commit_check.py`](../.githooks/pre_commit_check.py)):** Enabled via `git config core.hooksPath .githooks`; blocks staged `.env`/key files and leaked API tokens on every commit, and blocks edits to `held_out_tests/`, existing `tests/`, Dockerfiles, or destructive SQL on `fix/*` branches.
+2. **In-Server MCP Output Hook ([`sre_mcp_server/hooks.py`](sre_mcp_server/hooks.py)):** Intercepts untrusted container logs and HTTP probe bodies inside `ObservabilityTools`, redacting credential/DSN patterns (`[REDACTED]`) and flagging prompt-injection payloads (`prompt_injection_flags`) before text enters LLM context.
+
+### 3.3 Tool Permission Matrix
 
 | Tool Name | Tier | Consumes Turn? | Enforced Bounds & Guardrails |
 | :--- | :---: | :---: | :--- |
