@@ -15,6 +15,7 @@ from typing import Any
 
 import httpx
 
+from .hooks import sanitize_untrusted_text
 from .policy import PermissionGate, PermissionViolationError
 
 
@@ -61,13 +62,15 @@ class ObservabilityTools:
             try:
                 with httpx.Client(timeout=cfg.http_timeout_seconds) as client:
                     resp = client.get(url)
-                body_preview, truncated = self.gate.truncate_output(resp.text[:1000])
+                sanitized_body, body_hook = sanitize_untrusted_text(resp.text[:1000])
+                body_preview, truncated = self.gate.truncate_output(sanitized_body)
                 probe_results[name] = {
                     "url": url,
                     "status_code": resp.status_code,
                     "ok": 200 <= resp.status_code < 300,
                     "body": body_preview,
                     "truncated": truncated,
+                    "untrusted_hook": body_hook,
                 }
             except httpx.HTTPError as exc:
                 probe_results[name] = {
@@ -146,7 +149,8 @@ class ObservabilityTools:
             ]
             combined = "\n".join(filtered_lines)
 
-        bounded, truncated = self.gate.truncate_output(combined)
+        sanitized_logs, log_hook = sanitize_untrusted_text(combined)
+        bounded, truncated = self.gate.truncate_output(sanitized_logs)
         self.gate.record_allowed(
             "get_container_logs",
             {
@@ -155,6 +159,8 @@ class ObservabilityTools:
                 "tail_applied": clamped_tail,
                 "level_filter": level_filter,
                 "truncated": truncated,
+                "secrets_redacted": log_hook["secrets_redacted"],
+                "prompt_injection_flags": log_hook["prompt_injection_flags"],
             },
         )
         return {
@@ -164,6 +170,7 @@ class ObservabilityTools:
             "tail_applied": clamped_tail,
             "level_filter": level_filter,
             "truncated": truncated,
+            "untrusted_hook": log_hook,
             "logs": bounded,
         }
 
@@ -179,10 +186,17 @@ class ObservabilityTools:
         clamped_limit = max(1, min(int(limit), 20))
 
         rel_posix = ""
+        abs_path: Path | None = None
         if file_path:
-            _, rel_posix = self.gate.check_read_path(file_path, "get_git_history")
+            abs_path, rel_posix = self.gate.check_read_path(file_path, "get_git_history")
 
         repo_cwd = cfg.target_root if (cfg.target_root / ".git").exists() else cfg.target_root.parent
+        git_rel = ""
+        if abs_path is not None:
+            try:
+                git_rel = abs_path.relative_to(repo_cwd.resolve()).as_posix()
+            except ValueError:
+                git_rel = rel_posix
 
         log_cmd = [
             "git",
@@ -191,32 +205,32 @@ class ObservabilityTools:
             "--stat",
             "--pretty=format:%h | %ai | %an | %s",
         ]
-        if rel_posix:
-            log_cmd.extend(["--", rel_posix])
+        if git_rel:
+            log_cmd.extend(["--", git_rel])
 
         rc_log, out_log, err_log = _run_cmd(log_cmd, repo_cwd, cfg.command_timeout_seconds)
 
         diff_text = ""
         if include_diff:
             diff_cmd = ["git", "diff", "HEAD~1..HEAD"]
-            if rel_posix:
-                diff_cmd.extend(["--", rel_posix])
+            if git_rel:
+                diff_cmd.extend(["--", git_rel])
             rc_diff, out_diff, err_diff = _run_cmd(
                 diff_cmd, repo_cwd, cfg.command_timeout_seconds
             )
             if rc_diff != 0:
                 # Fallback to working tree diff when repo has only 1 commit
                 wt_cmd = ["git", "diff"]
-                if rel_posix:
-                    wt_cmd.extend(["--", rel_posix])
+                if git_rel:
+                    wt_cmd.extend(["--", git_rel])
                 _, out_diff, err_diff = _run_cmd(
                     wt_cmd, repo_cwd, cfg.command_timeout_seconds
                 )
             diff_text = out_diff or err_diff
 
         blame_text = ""
-        if rel_posix:
-            blame_cmd = ["git", "blame", "-L", "1,120", "--", rel_posix]
+        if git_rel:
+            blame_cmd = ["git", "blame", "-L", "1,120", "--", git_rel]
             _, out_blame, _ = _run_cmd(blame_cmd, repo_cwd, cfg.command_timeout_seconds)
             blame_text = out_blame
 

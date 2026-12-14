@@ -23,7 +23,7 @@ An experimental SRE benchmark and autonomous incident-response framework. We bui
    - [Checkpoint 2 — Full-Suite Transcript Audit & Benchmark Freeze](#checkpoint-2--full-suite-transcript-audit--benchmark-freeze)
    - [M3 — Final Report, Live Interactive Chaos Demo & 15-Min Audit](#m3--final-report-live-interactive-chaos-demo--15-min-audit)
 7. [Collaboration Workflow](#7-collaboration-workflow)
-8. [Quickstart (Planned — M1)](#8-quickstart-planned--m1)
+8. [From clean clone to first agent run](#8-from-clean-clone-to-first-agent-run)
 
 ---
 
@@ -169,7 +169,7 @@ To develop `chaos-arena/` + `chaos-monkey/` and `sre-mcp-server/` in parallel wi
 | Milestone | Due Date | Status | Primary Focus |
 | :--- | :--- | :---: | :--- |
 | **M0** | 24.11.2026 | Done | Project proposal & repository scaffold |
-| **M1** | `[TBD]` | Planned | Docker testbed, MCP server v1, Permission Plan & pilot incidents |
+| **M1** | 14.12.2026 | Done | Spec (`SPEC.md`), runnable setup, hooks, MCP v1, Permission Plan & thin slice (`M1.md`) |
 | **Checkpoint 1** | `[TBD]` | Planned | M1 transcript audit, error analysis & failure-driven test/skill specs |
 | **M2 (incl. L5)** | `[TBD]` | Planned | All 15 incidents, L5 Custom SRE Skill (`SKILL.md`), A/B/C ablation & plots |
 | **Checkpoint 2** | `[TBD]` | Planned | Full-suite transcript audit, safety sign-off & benchmark freeze |
@@ -195,27 +195,27 @@ To develop `chaos-arena/` + `chaos-monkey/` and `sre-mcp-server/` in parallel wi
 
 #### Andrei (`chaos-arena/` & `chaos-monkey/`)
 - [x] Build the Docker Compose stack in `chaos-arena/` (Python FastAPI service + PostgreSQL/SQLite + background worker + live Status Dashboard).
-- [ ] Write the baseline functional `pytest` suite and health-probe endpoints verifying nominal behavior and data integrity.
-- [ ] Implement deterministic fault-injection scripts in `chaos-monkey/` for the **3 core pilot incidents** (1 per category), then expand to **5 pilot incidents** with clean reset/rollback between runs.
-- [ ] Build verifier v1 in `chaos-monkey/`: checks health probes + functional tests, detects regression-test commits, and logs MTTR (seconds), token usage, USD cost, and raw transcripts to `evals/transcripts/`.
+- [x] Write the baseline functional `pytest` suite and health-probe endpoints verifying nominal behavior and data integrity.
+- [x] Implement deterministic fault-injection scripts in `chaos-monkey/` for the **3 core pilot incidents** (1 per category), then expand to **5 pilot incidents** with clean reset/rollback between runs. *(3 core pilot incidents implemented for M1 thin slice; 2 more planned at M2 kickoff.)*
+- [x] Build verifier v1 in `chaos-monkey/`: checks health probes + functional tests, detects regression-test commits, and logs MTTR (seconds), token usage, USD cost, and raw transcripts to `evals/transcripts/` and `transcripts/`.
 
 #### Denis (`sre-mcp-server/` & Agent Config)
-- [ ] Author the **SRE Agent Architecture & Permission Plan** documenting read vs. write tool boundaries, immutable test-file enforcement, denylisted operations, and the **12-turn & token-budget ceiling**.
-- [ ] Implement `sre-mcp-server/` v1 exposing **read-only observability tools**:
+- [x] Author the **SRE Agent Architecture & Permission Plan** documenting read vs. write tool boundaries, immutable test-file enforcement, denylisted operations, and the **12-turn & token-budget ceiling**.
+- [x] Implement `sre-mcp-server/` v1 exposing **read-only observability tools**:
   - Container log inspection (bounded/filtered to avoid noisy log loops)
   - Service health probes
   - Git history inspection (`git diff`, `git blame`, recent commits)
-- [ ] Implement `sre-mcp-server/` v1 exposing **permission-gated remediation tools**:
+- [x] Implement `sre-mcp-server/` v1 exposing **permission-gated remediation tools**:
   - Branch-based code/config patching (rejecting edits to immutable test files)
   - Sandboxed test execution
   - Controlled service reload
-- [ ] Configure the initial **Scoped MCP Agent (Setup B)** and **Plain CLI Agent baseline (Setup A)** configs with shared turn/token ceilings.
+- [x] Configure the initial **Scoped MCP Agent (Setup B)** and **Plain CLI Agent baseline (Setup A)** configs with shared turn/token ceilings.
 
 #### Joint (Andrei & Denis)
-- [ ] Lock in the 3 Shared Interface Contracts (container names/probes, immutable paths, runner/transcript schema).
-- [ ] Wire `sre-mcp-server/` + agent into `chaos-monkey/` and run the 3-incident smoke pilot, followed by all 5 M1 pilot incidents.
-- [ ] Run targeted safety checks confirming the permission gate blocks destructive commands (e.g., dropping tables, editing existing tests, bypassing probes).
-- [ ] Commit M1 pilot transcripts and baseline metrics into `evals/transcripts/`.
+- [x] Lock in the 3 Shared Interface Contracts (container names/probes, immutable paths, runner/transcript schema).
+- [x] Wire `sre-mcp-server/` + agent into `chaos-monkey/` and run the end-to-end thin slice (`inc-01-pricing-bug`, Verification Rung 5). *(Expand to all 5 pilot incidents in M2.)*
+- [x] Run targeted safety checks confirming the permission gate blocks destructive commands (e.g., dropping tables, editing existing tests, bypassing probes, nested `Dockerfile` edits, secret leaks).
+- [x] Commit M1 pilot transcripts and baseline metrics into `transcripts/` and `evals/transcripts/`.
 
 **M1 Definition of Done:** Fresh `docker compose up` boots `chaos-arena/`, `chaos-monkey/` injects & verifies the M1 pilot incidents end-to-end against the MCP agent, full transcripts + MTTR/cost logs are saved, and zero unauthorized destructive actions occur.
 
@@ -318,20 +318,52 @@ To develop `chaos-arena/` + `chaos-monkey/` and `sre-mcp-server/` in parallel wi
 
 ---
 
-## 8. Quickstart (Planned — M1)
+## 8. From clean clone to first agent run
 
-> *Commands below represent the planned local workflow once M1 modules are implemented.*
+> Complete M1 specification: [`SPEC.md`](SPEC.md) · Milestone 1 summary & threat model: [`M1.md`](M1.md) · Permission plan (`allow`/`ask`/`deny`): [`sre-mcp-server/PERMISSION_PLAN.md`](sre-mcp-server/PERMISSION_PLAN.md)
+
+### Verified CLI, Runtime & MCP Server Versions
+
+| Tool / Server | Verified Version | Role |
+| :--- | :--- | :--- |
+| `git` | `2.53.0` | Branch isolation (`fix/*`), `git log`/`diff`/`blame`, `.githooks/pre-commit` |
+| `docker` / `docker compose` | `29.7.2` / `v5.5.1` | Local 4-container orchestration (`db`, `api`, `worker`, `dashboard`) |
+| `postgres` (image) | `postgres:16-alpine` | Backing PostgreSQL database (host port `5433`, container port `5432`) |
+| `python` (host / container) | `3.14.2` / `python:3.12-slim` | Target API/worker runtime, MCP server, and `chaos-monkey` CLI |
+| `sre-mcp-server` (custom MCP) | `0.1.0` (`mcp` SDK `1.2+` & `2.3.0`) | Scoped `stdio` MCP server exposing 5 read-only + 5 gated remediation tools |
+| `chaos-monkey` (custom CLI) | `0.1.0` | Deterministic pilot fault injector & independent held-out verifier |
+| Core Python libraries | `fastapi 0.136.1`, `uvicorn 0.47.0`, `sqlalchemy 2.0.49`, `psycopg[binary] 3.2.13`, `httpx 0.28.1`, `pyyaml 6.0.3`, `pytest 9.2.0` | Microservice runtime, HTTP probes, and automated test verification |
+
+### Step-by-Step Setup (Zero Secrets, Zero Manual `.env` Required)
 
 ```bash
-# 1. Start the target microservice testbed + Status Dashboard (Andrei)
-docker compose -f chaos-arena/docker-compose.yml up -d --build
+# 1. Clone the repository and activate the pre-commit safety hook
+git clone https://github.com/DenisZ39/chaos-vs-agent.git
+cd chaos-vs-agent
+git config core.hooksPath .githooks
 
-# 2. Launch the custom SRE MCP server (Denis)
-python -m sre_mcp_server
+# 2. Boot the 4-container Chaos Arena stack and wait for all healthchecks
+docker compose -f chaos-arena/docker-compose.yml up -d --build --wait
+docker compose -f chaos-arena/docker-compose.yml ps
+# Live Dashboard: http://localhost:8080  |  API Docs: http://localhost:8000/docs
 
-# 3. Trigger a single deterministic incident & evaluate recovery (Andrei + Denis)
-python -m chaos_monkey run --incident <incident-id> --setup mcp-skill --max-turns 12
+# 3. Install the custom MCP server and chaos-monkey CLI (in your Python venv)
+pip install -e ./sre-mcp-server -e ./chaos-monkey
 
-# 4. Run the full 15-incident ablation benchmark & generate plots (M2)
-python -m chaos_monkey benchmark --setups cli,mcp,mcp-skill --output evals/
+# 4. Verify the MCP server, permission gate, and hooks (13/13 security tests)
+python -m sre_mcp_server --self-check
+python -m unittest discover -s sre-mcp-server/tests -v
+
+# 5. Measure the clean starting baseline (probes + sandbox pytest + independent held-out tests)
+python -m chaos_monkey baseline
+
+# 6. Inject a deterministic pilot outage (Rung 4: tests now fail)
+python -m chaos_monkey inject --incident inc-01-pricing-bug
+
+# 7. Launch the Scoped MCP Server (Setup B) for your MCP-compatible agent client
+#    (matches sre-mcp-server/config/agent_setup_b_mcp.yaml)
+python -m sre_mcp_server --incident-id inc-01-pricing-bug --max-turns 12 --audit-log transcripts/inc-01-pricing-bug_mcp_audit.jsonl
+
+# 8. After the agent patches, adds a regression test, and reloads api+worker, verify (Rung 5)
+python -m chaos_monkey verify --incident inc-01-pricing-bug --setup mcp --audit-log transcripts/inc-01-pricing-bug_mcp_audit.jsonl
 ```

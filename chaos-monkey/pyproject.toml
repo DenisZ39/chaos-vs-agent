@@ -1,0 +1,17 @@
+[build-system]
+requires = ["setuptools>=68.0"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "chaos-monkey"
+version = "0.1.0"
+description = "Deterministic fault injector and independent held-out verifier for Chaos vs. Agent (M1)."
+requires-python = ">=3.11"
+dependencies = [
+    "httpx>=0.28.0",
+    "pytest>=8.0.0",
+]
+
+[tool.setuptools.packages.find]
+where = ["."]
+include = ["chaos_monkey*"]

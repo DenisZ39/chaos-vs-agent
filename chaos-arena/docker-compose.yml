@@ -32,6 +32,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      PYTHONPATH: /code
       SERVICE_NAME: api
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://chaos:chaos_secret@db:5432/chaos_arena}
       DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
@@ -46,6 +47,7 @@ services:
       - "${API_PORT:-8000}:8000"
     volumes:
       - ./app:/code/app
+      - ./tests:/code/tests
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
       interval: 5s
@@ -66,6 +68,7 @@ services:
       db:
         condition: service_healthy
     environment:
+      PYTHONPATH: /code
       SERVICE_NAME: worker
       DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://chaos:chaos_secret@db:5432/chaos_arena}
       DB_POOL_SIZE: ${WORKER_DB_POOL_SIZE:-3}
@@ -82,6 +85,7 @@ services:
       LOG_LEVEL: ${LOG_LEVEL:-INFO}
     volumes:
       - ./app:/code/app
+      - ./tests:/code/tests
     healthcheck:
       test:
         [

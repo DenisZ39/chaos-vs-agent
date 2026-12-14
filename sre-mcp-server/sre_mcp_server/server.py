@@ -6,7 +6,14 @@ import json
 from pathlib import Path
 from typing import Any
 
-from mcp.server.fastmcp import FastMCP
+try:
+    from mcp.server.mcpserver import MCPServer as _MCPServerBase  # mcp >= 2.0
+except ImportError:
+    from mcp.server.fastmcp import FastMCP as _MCPServerBase  # type: ignore[no-redef]
+
+
+def _build_mcp_server(name: str, instructions: str) -> Any:
+    return _MCPServerBase(name=name, instructions=instructions)
 
 from .policy import (
     ContractsConfig,
@@ -50,8 +57,8 @@ def create_server(
     max_turns: int | None = None,
     token_budget: int | None = None,
     audit_log_path: str | Path | None = None,
-) -> tuple[FastMCP, PermissionGate]:
-    """Build and return the configured FastMCP server and its PermissionGate."""
+) -> tuple[Any, PermissionGate]:
+    """Build and return the configured MCP server (v1 FastMCP / v2 MCPServer) and its PermissionGate."""
     config = ContractsConfig.load(
         contracts_path=contracts_path,
         target_root_override=target_root,
@@ -66,7 +73,7 @@ def create_server(
     obs = ObservabilityTools(gate)
     rem = RemediationTools(gate)
 
-    mcp = FastMCP(
+    mcp = _build_mcp_server(
         name="sre-mcp-server",
         instructions=(
             "Scoped SRE Observability & Permission-Gated Remediation MCP Server "

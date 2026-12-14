@@ -1,0 +1,4 @@
+#!/bin/sh
+# Chaos vs. Agent pre-commit safety hook
+# Enable after clean clone with: git config core.hooksPath .githooks
+exec python .githooks/pre_commit_check.py "$@"
