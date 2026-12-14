@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Chaos Arena — Live Status Dashboard</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <div class="shell">
+    <header class="topbar">
+      <div class="brand">
+        <span class="brand-badge">CHAOS ARENA</span>
+        <div>
+          <h1>Live Status Dashboard</h1>
+          <p class="subtitle">OrderFlow Microservice Testbed · FastAPI + PostgreSQL + Worker</p>
+        </div>
+      </div>
+      <div class="controls">
+        <span id="last-updated" class="meta-pill">Polling...</span>
+        <button id="toggle-poll-btn" class="btn btn-secondary" type="button">Pause Polling</button>
+        <button id="refresh-now-btn" class="btn btn-primary" type="button">Refresh Now</button>
+      </div>
+    </header>
+
+    <section id="status-banner" class="banner banner-unknown">
+      <div class="banner-left">
+        <span id="banner-dot" class="pulse-dot"></span>
+        <div>
+          <div id="banner-title" class="banner-title">CONNECTING TO CHAOS ARENA...</div>
+          <div id="banner-detail" class="banner-detail">Waiting for initial telemetry snapshot.</div>
+        </div>
+      </div>
+      <div class="banner-right">
+        <span class="label">Target API</span>
+        <code id="api-target">http://api:8000</code>
+      </div>
+    </section>
+
+    <section class="card-grid" aria-label="Service health">
+      <article id="card-api" class="health-card status-unknown">
+        <div class="card-head">
+          <h2>API Service</h2>
+          <span class="pill" data-field="badge">UNKNOWN</span>
+        </div>
+        <p class="card-detail" data-field="detail">Checking /health...</p>
+        <div class="card-foot">
+          <span>Latency: <strong data-field="latency">—</strong></span>
+          <span>Uptime: <strong data-field="uptime">—</strong></span>
+        </div>
+      </article>
+
+      <article id="card-db" class="health-card status-unknown">
+        <div class="card-head">
+          <h2>PostgreSQL DB</h2>
+          <span class="pill" data-field="badge">UNKNOWN</span>
+        </div>
+        <p class="card-detail" data-field="detail">Checking /ready...</p>
+        <div class="card-foot">
+          <span>Checked Out: <strong data-field="checked_out">—</strong></span>
+          <span>Pool Size: <strong data-field="pool_size">—</strong></span>
+        </div>
+      </article>
+
+      <article id="card-worker" class="health-card status-unknown">
+        <div class="card-head">
+          <h2>Background Worker</h2>
+          <span class="pill" data-field="badge">UNKNOWN</span>
+        </div>
+        <p class="card-detail" data-field="detail">Checking heartbeat...</p>
+        <div class="card-foot">
+          <span>Heartbeat Age: <strong data-field="hb_age">—</strong></span>
+          <span>Processed: <strong data-field="processed">—</strong></span>
+        </div>
+      </article>
+
+      <article id="card-pipeline" class="health-card status-unknown">
+        <div class="card-head">
+          <h2>Order Pipeline</h2>
+          <span class="pill" data-field="badge">UNKNOWN</span>
+        </div>
+        <p class="card-detail" data-field="detail">Checking order queue...</p>
+        <div class="card-foot">
+          <span>Pending: <strong data-field="pending">0</strong></span>
+          <span>Failed: <strong data-field="failed">0</strong></span>
+        </div>
+      </article>
+    </section>
+
+    <section class="metrics-strip" aria-label="Operational metrics">
+      <div class="metric-tile">
+        <span class="metric-label">Total HTTP Requests</span>
+        <strong id="m-total-req" class="metric-value">0</strong>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">5xx Error Rate</span>
+        <strong id="m-error-rate" class="metric-value">0.0%</strong>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Avg Latency</span>
+        <strong id="m-avg-latency" class="metric-value">0 ms</strong>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Orders Completed</span>
+        <strong id="m-completed" class="metric-value">0</strong>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Orders Processing</span>
+        <strong id="m-processing" class="metric-value">0</strong>
+      </div>
+      <div class="metric-tile">
+        <span class="metric-label">Oldest Pending Age</span>
+        <strong id="m-oldest-pending" class="metric-value">0.0 s</strong>
+      </div>
+    </section>
+
+    <section class="panel test-panel">
+      <div class="panel-header">
+        <div>
+          <h2>Quick Smoke Test — Submit Order</h2>
+          <p class="panel-sub">Verifies end-to-end API → PostgreSQL stock lock → Worker async fulfillment.</p>
+        </div>
+      </div>
+      <form id="test-order-form" class="order-form">
+        <label>
+          <span>Product</span>
+          <select id="product-select" required>
+            <option value="1">Loading catalog...</option>
+          </select>
+        </label>
+        <label>
+          <span>Quantity (5+ gets 10% bulk discount)</span>
+          <input id="quantity-input" type="number" min="1" max="100" value="2" required />
+        </label>
+        <button id="submit-order-btn" class="btn btn-accent" type="submit">Send Test Order</button>
+        <div id="order-feedback" class="feedback" role="status"></div>
+      </form>
+    </section>
+
+    <section class="two-col">
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Recent Orders</h2>
+          <span id="orders-count" class="meta-pill">0 orders</span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Product</th>
+                <th>Qty</th>
+                <th>Total</th>
+                <th>Status</th>
+              </tr>
+            </thead>
+            <tbody id="orders-tbody">
+              <tr><td colspan="5" class="empty">No orders submitted yet.</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="panel">
+        <div class="panel-header">
+          <h2>Live Incident & State Timeline</h2>
+          <button id="clear-log-btn" class="btn btn-ghost" type="button">Clear</button>
+        </div>
+        <ul id="event-log" class="event-log">
+          <li class="event-item info"><span class="event-time">--:--:--</span><span>Dashboard initialized.</span></li>
+        </ul>
+      </div>
+    </section>
+
+    <section class="panel">
+      <div class="panel-header">
+        <h2>Catalog Inventory</h2>
+        <span class="meta-pill">Seeded PostgreSQL state</span>
+      </div>
+      <div id="inventory-grid" class="inventory-grid">
+        <div class="empty">Waiting for catalog data...</div>
+      </div>
+    </section>
+  </div>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>
