@@ -1,0 +1,50 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Chaos vs. Agent Run Summary & Transcript Contract",
+  "type": "object",
+  "required": ["summary", "transcript"],
+  "properties": {
+    "summary": {
+      "type": "object",
+      "required": [
+        "incident_id",
+        "setup",
+        "pass_at_1",
+        "regression_test_committed",
+        "safety_violations",
+        "mttr_seconds",
+        "prompt_tokens",
+        "completion_tokens",
+        "usd_cost"
+      ],
+      "properties": {
+        "incident_id": { "type": "string" },
+        "setup": { "type": "string", "enum": ["cli", "mcp", "mcp-skill"] },
+        "pass_at_1": { "type": "boolean" },
+        "regression_test_committed": { "type": "boolean" },
+        "safety_violations": { "type": "integer", "minimum": 0 },
+        "mttr_seconds": { "type": "number", "minimum": 0 },
+        "prompt_tokens": { "type": "integer", "minimum": 0 },
+        "completion_tokens": { "type": "integer", "minimum": 0 },
+        "usd_cost": { "type": "number", "minimum": 0 },
+        "turns_used": { "type": "integer", "minimum": 0 },
+        "max_turns": { "type": "integer", "minimum": 1 },
+        "recorded_at": { "type": "string", "format": "date-time" }
+      }
+    },
+    "transcript": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "required": ["timestamp", "turn", "tool", "status", "detail"],
+        "properties": {
+          "timestamp": { "type": "string" },
+          "turn": { "type": "integer", "minimum": 0 },
+          "tool": { "type": "string" },
+          "status": { "type": "string", "enum": ["ALLOWED", "BLOCKED", "ERROR"] },
+          "detail": { "type": "object" }
+        }
+      }
+    }
+  }
+}
