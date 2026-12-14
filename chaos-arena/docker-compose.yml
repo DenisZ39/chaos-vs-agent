@@ -1,0 +1,128 @@
+name: chaos-arena
+
+services:
+  db:
+    image: postgres:16-alpine
+    container_name: chaos-arena-db
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-chaos}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-chaos_secret}
+      POSTGRES_DB: ${POSTGRES_DB:-chaos_arena}
+    ports:
+      - "${POSTGRES_PORT:-5433}:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-chaos} -d ${POSTGRES_DB:-chaos_arena}"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+      start_period: 5s
+    networks:
+      - chaos-net
+
+  api:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: chaos-arena-api
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SERVICE_NAME: api
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://chaos:chaos_secret@db:5432/chaos_arena}
+      DB_POOL_SIZE: ${DB_POOL_SIZE:-5}
+      DB_MAX_OVERFLOW: ${DB_MAX_OVERFLOW:-10}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-5}
+      DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-3}
+      WORKER_HEARTBEAT_TTL_SECONDS: ${WORKER_HEARTBEAT_TTL_SECONDS:-15}
+      BULK_DISCOUNT_THRESHOLD: ${BULK_DISCOUNT_THRESHOLD:-5}
+      BULK_DISCOUNT_RATE: ${BULK_DISCOUNT_RATE:-0.10}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "${API_PORT:-8000}:8000"
+    volumes:
+      - ./app:/code/app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - chaos-net
+
+  worker:
+    build:
+      context: ./app
+      dockerfile: Dockerfile
+    container_name: chaos-arena-worker
+    command: ["python", "-m", "app.worker"]
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      SERVICE_NAME: worker
+      DATABASE_URL: ${DATABASE_URL:-postgresql+psycopg://chaos:chaos_secret@db:5432/chaos_arena}
+      DB_POOL_SIZE: ${WORKER_DB_POOL_SIZE:-3}
+      DB_MAX_OVERFLOW: ${WORKER_DB_MAX_OVERFLOW:-5}
+      DB_POOL_TIMEOUT: ${DB_POOL_TIMEOUT:-5}
+      DB_CONNECT_TIMEOUT: ${DB_CONNECT_TIMEOUT:-3}
+      WORKER_ID: ${WORKER_ID:-worker-1}
+      WORKER_POLL_INTERVAL_SECONDS: ${WORKER_POLL_INTERVAL_SECONDS:-1.0}
+      WORKER_HEARTBEAT_INTERVAL_SECONDS: ${WORKER_HEARTBEAT_INTERVAL_SECONDS:-2.0}
+      WORKER_HEARTBEAT_TTL_SECONDS: ${WORKER_HEARTBEAT_TTL_SECONDS:-15}
+      WORKER_PROCESSING_DELAY_SECONDS: ${WORKER_PROCESSING_DELAY_SECONDS:-0.25}
+      BULK_DISCOUNT_THRESHOLD: ${BULK_DISCOUNT_THRESHOLD:-5}
+      BULK_DISCOUNT_RATE: ${BULK_DISCOUNT_RATE:-0.10}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    volumes:
+      - ./app:/code/app
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import os, sys, time; p='/tmp/worker_heartbeat'; ttl=int(os.getenv('WORKER_HEARTBEAT_TTL_SECONDS','15')); sys.exit(0 if os.path.exists(p) and (time.time()-os.path.getmtime(p))<=ttl else 1)"
+        ]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 10s
+    networks:
+      - chaos-net
+
+  dashboard:
+    build:
+      context: ./dashboard
+      dockerfile: Dockerfile
+    container_name: chaos-arena-dashboard
+    restart: unless-stopped
+    environment:
+      API_BASE_URL: ${DASHBOARD_API_BASE_URL:-http://api:8000}
+      DASHBOARD_POLL_TIMEOUT_SECONDS: ${DASHBOARD_POLL_TIMEOUT_SECONDS:-2.5}
+      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+    ports:
+      - "${DASHBOARD_PORT:-8080}:8080"
+    volumes:
+      - ./dashboard:/code/dashboard
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/health', timeout=2)"]
+      interval: 5s
+      timeout: 3s
+      retries: 5
+      start_period: 8s
+    networks:
+      - chaos-net
+
+volumes:
+  pgdata:
+
+networks:
+  chaos-net:
+    driver: bridge

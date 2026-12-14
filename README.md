@@ -194,7 +194,7 @@ To develop `chaos-arena/` + `chaos-monkey/` and `sre-mcp-server/` in parallel wi
 > **Note on Pilot Scope:** Start with a **3-incident core smoke pilot** (1 code regression, 1 config/dependency fault, 1 DB/concurrency fault — per Section 6 risk mitigation) to verify the end-to-end loop cheaply, then expand to **5 pilot incidents** to complete the M1 deliverable (per Section 5).
 
 #### Andrei (`chaos-arena/` & `chaos-monkey/`)
-- [ ] Build the Docker Compose stack in `chaos-arena/` (Python FastAPI service + PostgreSQL/SQLite + background worker + live Status Dashboard).
+- [x] Build the Docker Compose stack in `chaos-arena/` (Python FastAPI service + PostgreSQL/SQLite + background worker + live Status Dashboard).
 - [ ] Write the baseline functional `pytest` suite and health-probe endpoints verifying nominal behavior and data integrity.
 - [ ] Implement deterministic fault-injection scripts in `chaos-monkey/` for the **3 core pilot incidents** (1 per category), then expand to **5 pilot incidents** with clean reset/rollback between runs.
 - [ ] Build verifier v1 in `chaos-monkey/`: checks health probes + functional tests, detects regression-test commits, and logs MTTR (seconds), token usage, USD cost, and raw transcripts to `evals/transcripts/`.
