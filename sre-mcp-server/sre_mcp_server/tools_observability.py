@@ -234,13 +234,37 @@ class ObservabilityTools:
             _, out_blame, _ = _run_cmd(blame_cmd, repo_cwd, cfg.command_timeout_seconds)
             blame_text = out_blame
 
-        bounded_log, log_trunc = self.gate.truncate_output(out_log or err_log)
-        bounded_diff, diff_trunc = self.gate.truncate_output(diff_text)
-        bounded_blame, blame_trunc = self.gate.truncate_output(blame_text)
+        sanitized_log, log_hook = sanitize_untrusted_text(out_log or err_log)
+        sanitized_diff, diff_hook = sanitize_untrusted_text(diff_text)
+        sanitized_blame, blame_hook = sanitize_untrusted_text(blame_text)
+        combined_hook = {
+            "secrets_redacted": (
+                log_hook["secrets_redacted"]
+                + diff_hook["secrets_redacted"]
+                + blame_hook["secrets_redacted"]
+            ),
+            "prompt_injection_flags": sorted(
+                set(
+                    log_hook["prompt_injection_flags"]
+                    + diff_hook["prompt_injection_flags"]
+                    + blame_hook["prompt_injection_flags"]
+                )
+            ),
+        }
+
+        bounded_log, log_trunc = self.gate.truncate_output(sanitized_log)
+        bounded_diff, diff_trunc = self.gate.truncate_output(sanitized_diff)
+        bounded_blame, blame_trunc = self.gate.truncate_output(sanitized_blame)
 
         self.gate.record_allowed(
             "get_git_history",
-            {"limit": clamped_limit, "include_diff": include_diff, "file_path": rel_posix},
+            {
+                "limit": clamped_limit,
+                "include_diff": include_diff,
+                "file_path": rel_posix,
+                "secrets_redacted": combined_hook["secrets_redacted"],
+                "prompt_injection_flags": combined_hook["prompt_injection_flags"],
+            },
         )
         return {
             "status": "ok" if rc_log == 0 else "error",
@@ -249,6 +273,7 @@ class ObservabilityTools:
             "diff": bounded_diff,
             "blame": bounded_blame,
             "truncated": log_trunc or diff_trunc or blame_trunc,
+            "untrusted_hook": combined_hook,
         }
 
     def read_target_file(
@@ -286,11 +311,18 @@ class ObservabilityTools:
         numbered = "\n".join(
             f"{idx}: {line}" for idx, line in enumerate(selected, start=start)
         )
-        bounded, truncated = self.gate.truncate_output(numbered)
+        sanitized_content, file_hook = sanitize_untrusted_text(numbered)
+        bounded, truncated = self.gate.truncate_output(sanitized_content)
 
         self.gate.record_allowed(
             "read_target_file",
-            {"path": rel_posix, "start_line": start, "end_line": min(end, total_lines)},
+            {
+                "path": rel_posix,
+                "start_line": start,
+                "end_line": min(end, total_lines),
+                "secrets_redacted": file_hook["secrets_redacted"],
+                "prompt_injection_flags": file_hook["prompt_injection_flags"],
+            },
         )
         return {
             "status": "ok",
@@ -300,5 +332,6 @@ class ObservabilityTools:
             "end_line": min(end, total_lines),
             "total_lines": total_lines,
             "truncated": truncated,
+            "untrusted_hook": file_hook,
             "content": bounded,
         }

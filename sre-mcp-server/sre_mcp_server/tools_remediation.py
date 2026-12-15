@@ -15,6 +15,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
+from .hooks import sanitize_untrusted_text
 from .policy import PermissionGate, PermissionViolationError
 
 
@@ -254,13 +255,16 @@ class RemediationTools:
             execution_mode = "local_pytest"
 
         combined = (out + ("\n" + err if err else "")).strip()
-        bounded, truncated = self.gate.truncate_output(combined)
+        sanitized_out, test_hook = sanitize_untrusted_text(combined)
+        bounded, truncated = self.gate.truncate_output(sanitized_out)
         self.gate.record_allowed(
             "run_sandbox_tests",
             {
                 "test_target": sanitized_target or "all",
                 "execution_mode": execution_mode,
                 "returncode": rc,
+                "secrets_redacted": test_hook["secrets_redacted"],
+                "prompt_injection_flags": test_hook["prompt_injection_flags"],
             },
         )
         return {
@@ -269,6 +273,7 @@ class RemediationTools:
             "execution_mode": execution_mode,
             "returncode": rc,
             "truncated": truncated,
+            "untrusted_hook": test_hook,
             "output": bounded,
         }
 
